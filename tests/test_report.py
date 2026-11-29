@@ -79,7 +79,7 @@ def test_html_report_escapes_every_cell_and_shows_summary(tmp_path):
         Outcome(_act(ActionKind.REPORT, "R4", "no_shoko_match"), "reported"),
     ]
     path = tmp_path / "reports" / "run.html"
-    write_html_report(outcomes, path, lambda fid: MyListFileState(4, None, 9) if fid == 33 else None)
+    write_html_report(outcomes, path, lambda fid: MyListFileState("Remote", None, 9) if fid == 33 else None)
     page = path.read_text(encoding="utf-8")
     assert page.startswith("<!doctype html>")
     assert "<script" not in page and "<img" not in page and "<rk>" not in page

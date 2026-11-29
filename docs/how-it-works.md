@@ -6,7 +6,7 @@ Each run reads four inputs:
   owner's play history.
 - Shoko: every file with its absolute paths, AniDB file id (fid), episode ids (eids), release group and import time
   (`Created`). The tool caches this for `SHOKO_INDEX_TTL_MIN`.
-- The MyList snapshot (`mylist.json`) that Shoko's MyList sync writes, which says which fids are in MyList and their
+- The MyList snapshot (`mylist.json.br`) that Shoko's MyList sync writes, which says which fids are in MyList and their
   view dates.
 - The ledger of writes this tool already made, since the snapshot may not show them yet.
 
@@ -113,7 +113,7 @@ Each report row and each write carries a reason; the `detail` column adds what h
 | `not_in_snapshot` | R4 | The file isn't in MyList. | Check `AniDb.MyList_AddFiles`, then sync MyList. |
 | `no_date` | R4 | Watched in Plex with no play history and no `lastViewedAt`. | Nothing usable; set it on anidb.net if you care. |
 | `plex_marked_by_reconciler` | R4 | The only date is this tool's own R1 scrobble. | Nothing; that date isn't a watch. |
-| `stale_snapshot` | R4, R2b | `mylist.json` is older than `SNAPSHOT_MAX_AGE_H`. | Run Shoko's MyList sync. |
+| `stale_snapshot` | R4, R2b | `mylist.json.br` is older than `SNAPSHOT_MAX_AGE_H`. | Run Shoko's MyList sync. |
 | `predates_file` | R4 | No play history, and Plex's `lastViewedAt` is older than the file's Shoko import. | Nothing; that date belongs to an earlier file or mark. |
 | `unknown_file_age` | R4, R2b | Shoko has no import time for the file, and the date would need one. | Nothing; the file can't be dated safely. |
 | `ignore_policy` | R2b | `R2B_POLICY=ignore`. | Nothing. |
@@ -140,7 +140,7 @@ columns are `rule, kind, status, rating_key, file_id, fid, eids, when, reason, d
 anidb_state, anidb_viewdate`.
 
 `when` is UTC. `aid` and `release_group` come from Shoko, with `aid` falling back to the snapshot. `anidb_state` is
-the MyList `State` of the fid (1 HDD, 2 disk, 3 deleted, 4 remote) and `anidb_viewdate` its view date in UTC; both
+the MyList `State` of the fid (`Unknown`, `HDD`, `Disk`, `Deleted`, `Remote`) and `anidb_viewdate` its view date in UTC; both
 stay empty when the fid isn't in the snapshot. A row's status is one of `dry_run`, `applied`, `failed`, `skipped`,
 `skipped_ledger`, `capped` or `reported`.
 

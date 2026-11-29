@@ -791,8 +791,8 @@ def test_serve_real_client_errors_log_no_secrets(tmp_path, caplog):
 
     from plex_anidb_reconciler.config import Settings
 
-    mylist = tmp_path / "mylist.json"
-    mylist.write_text("[]")
+    mylist = tmp_path / "mylist.json.br"
+    mylist.write_bytes(__import__("brotli").compress(b'{"LastFetchedAt":null,"Entries":[]}'))
     settings = Settings.from_env(
         {
             "SHOKO_URL": "http://shoko:8111",

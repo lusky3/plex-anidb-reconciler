@@ -16,7 +16,7 @@ T0 = datetime(2025, 1, 1, tzinfo=UTC)  # default Shoko import time (before every
 
 
 def entry(fid, eid, when):
-    return MyListEntry(fid=fid, eid=eid, aid=1, viewed_at=when, state=1)
+    return MyListEntry(fid=fid, eid=eid, aid=1, viewed_at=when, state="HDD", is_viewed=when is not None)
 
 
 def shoko(file_id, fid, eids, path, manual=False, created=T0):
@@ -713,3 +713,17 @@ def test_r2_last_viewed_without_import_time_reports_unknown_file_age():
 def test_r2_history_plays_ignore_the_file_age_gate(created):
     acts = simple(history={"a": [T1]}, files=[shoko(1, 12345, [50], "/p/x.mkv", created=created)]).run()
     assert [(a.rule, a.when) for a in sets(acts)] == [("R2", T1)]
+
+
+def test_r2b_blocked_when_any_watched_episode_lacks_view_date():
+    acts = simple(
+        entries=[
+            entry(998, 50, T1),
+            MyListEntry(fid=999, eid=51, aid=1, viewed_at=None, state="HDD", is_viewed=True),
+            entry(12345, 51, None),
+        ],
+        files=[shoko(1, 12345, [50, 51], "/p/x.mkv", created=T1)],
+        history={"a": [T2]},
+    ).run()
+    assert sets(acts) == []
+    assert reports(acts) == [("R2b", "no_playback")]
