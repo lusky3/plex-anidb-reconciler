@@ -5,6 +5,8 @@ the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
 ### Added
 
 - A read-only web UI in `serve`, off unless `UI_LISTEN` is set. Its four pages show the service status, the run
@@ -16,6 +18,9 @@ the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Updated MyList snapshot loading and default `MYLIST_PATH` (`/mylist/mylist.json.br`) for ShokoServer's
+  Brotli-compressed `CacheFile` format (`{ "LastFetchedAt", "Entries": [...] }`), text `State` values, and `IsViewed`
+  field; `R2b` blocks dated writes if any watched episode of a file lacks a `ViewedAt` timestamp.
 - The `/trigger` and `/healthz` port now serves at most 32 connections at once and drops a client that hasn't sent
   its whole request within 30 s. Before, a client sending headers slowly could hold a thread indefinitely.
 
@@ -51,5 +56,6 @@ First public release.
 - The image is distroless with no shell, runs as uid 10001 on a read-only root filesystem, and CI fails on any
   fixable HIGH or CRITICAL vulnerability.
 
-[Unreleased]: https://github.com/lusky3/plex-anidb-reconciler/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/lusky3/plex-anidb-reconciler/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/lusky3/plex-anidb-reconciler/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/lusky3/plex-anidb-reconciler/releases/tag/v0.1.0
