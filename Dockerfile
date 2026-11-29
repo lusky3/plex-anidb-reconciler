@@ -33,7 +33,7 @@ RUN set -eu \
         "$py"lib/python3.*/site-packages/pip "$py"lib/python3.*/site-packages/pip-*.dist-info \
         "$py"bin/pip*
 
-FROM gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa22
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa2
 LABEL org.opencontainers.image.title="plex-anidb-reconciler" \
       org.opencontainers.image.description="Reconciles Plex watched state with AniDB MyList per-file watched dates via Shoko" \
       org.opencontainers.image.source="https://github.com/lusky3/plex-anidb-reconciler" \
