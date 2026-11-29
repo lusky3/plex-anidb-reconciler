@@ -10,7 +10,7 @@ Every setting comes from an environment variable.
 | `PLEX_TOKEN` | required | Plex token (secret) |
 | `PLEX_SECTIONS` | required | Comma-separated Plex library section ids to reconcile, e.g. `3` or `3,7` |
 | `SHOKO_TZ` | `UTC` | Timezone Shoko runs in; used for naive dates from and to Shoko |
-| `MYLIST_PATH` | `/mylist/mylist.json` | MyList snapshot written by Shoko |
+| `MYLIST_PATH` | `/mylist/mylist.json.br` | MyList snapshot written by Shoko |
 | `DATA_DIR` | `/data` | State directory: ledger, reports, Shoko index cache |
 | `PATH_MAP` | empty | `plexprefix=shokoprefix[;...]`: rewrites Plex paths to Shoko paths |
 | `R2B_POLICY` | `record` | `record` writes R2b; `ignore` only reports it |

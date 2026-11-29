@@ -18,7 +18,7 @@ def test_defaults():
     assert s.max_writes == 500
     assert s.snapshot_max_age_h == 26
     assert s.shoko_tz.key == "UTC"
-    assert s.mylist_path == "/mylist/mylist.json"
+    assert s.mylist_path == "/mylist/mylist.json.br"
     assert s.data_dir == "/data"
     assert s.path_map == ()
     assert s.poll_minutes == 15
