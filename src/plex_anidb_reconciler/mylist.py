@@ -1,10 +1,12 @@
-"""Load Shoko's AniDB MyList backup (``mylist.json``) and index it for lookups."""
+"""Load Shoko's AniDB MyList backup (``mylist.json.br``) and index it for lookups."""
 
 import json
 from collections import defaultdict
 from collections.abc import Iterable
 from datetime import datetime, timedelta
 from pathlib import Path
+
+import brotli
 
 from plex_anidb_reconciler.models import MyListEntry, MyListFileState
 
@@ -18,7 +20,7 @@ class _BadEntry(Exception):
 
 
 def _parse_viewed_at(value: object) -> datetime | None:
-    if value is None:
+    if value is None or value == "":
         return None
     if not isinstance(value, str):
         raise _BadEntry("invalid ViewedAt timestamp")
@@ -45,36 +47,67 @@ def _opt_int(raw: dict, name: str) -> int | None:
     return None if value is None else _as_int(value, name)
 
 
+def _parse_is_viewed(raw: dict, viewed_at: datetime | None) -> bool:
+    value = raw.get("IsViewed")
+    if value is None:
+        return viewed_at is not None
+    if not isinstance(value, bool):
+        raise _BadEntry("IsViewed is not a boolean")
+    return value
+
+
+def _parse_state(raw: dict) -> str:
+    value = raw.get("State")
+    if value is None:
+        return "Unknown"
+    if not isinstance(value, str):
+        raise _BadEntry("State is not a string")
+    return value or "Unknown"
+
+
 def _parse_entry(raw: object) -> MyListEntry:
     if not isinstance(raw, dict):
         raise _BadEntry("entry is not an object")
+    viewed_at = _parse_viewed_at(raw.get("ViewedAt"))
     return MyListEntry(
         fid=_opt_int(raw, "FileID") or None,  # FileID 0 = generic entry (no file)
         eid=_opt_int(raw, "EpisodeID"),
         aid=_opt_int(raw, "AnimeID"),
-        viewed_at=_parse_viewed_at(raw.get("ViewedAt")),
-        state=_opt_int(raw, "State") or 0,  # informational only: never used for decisions
+        viewed_at=viewed_at,
+        state=_parse_state(raw),  # informational only: never used for decisions
+        is_viewed=_parse_is_viewed(raw, viewed_at),
     )
+
+
+def _read_snapshot_text(path: Path) -> str:
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise SnapshotError(f"{path}: cannot read snapshot ({exc.strerror or type(exc).__name__})") from exc
+    if path.suffix == ".br":
+        try:
+            raw = brotli.decompress(raw)
+        except brotli.error as exc:
+            raise SnapshotError(f"{path}: cannot decompress snapshot") from exc
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise SnapshotError(f"{path}: snapshot is not valid UTF-8") from exc
 
 
 def load_mylist(path: Path) -> list[MyListEntry]:
     """Parse the snapshot. Any malformed entry rejects the whole snapshot (fail closed): silently
     dropping an entry could hide a watched episode and lead to a duplicate dated MyList entry."""
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise SnapshotError(f"{path}: cannot read snapshot ({exc.strerror or type(exc).__name__})") from exc
-    except UnicodeDecodeError as exc:
-        raise SnapshotError(f"{path}: snapshot is not valid UTF-8") from exc
+    text = _read_snapshot_text(path)
     try:
         data = json.loads(text)
     except ValueError as exc:
         raise SnapshotError(f"{path}: invalid JSON") from exc
-    if not isinstance(data, list):
-        raise SnapshotError(f"{path}: expected a JSON array")
+    if not isinstance(data, dict) or not isinstance(data.get("Entries"), list):
+        raise SnapshotError(f"{path}: expected a JSON object with an 'Entries' array")
     entries: list[MyListEntry] = []
     bad: list[tuple[int, str]] = []
-    for i, raw in enumerate(data):
+    for i, raw in enumerate(data["Entries"]):
         try:
             entries.append(_parse_entry(raw))
         except _BadEntry as exc:
@@ -116,6 +149,7 @@ def _merge_state(current: MyListFileState | None, entry: MyListEntry) -> MyListF
 class MyListIndex:
     def __init__(self, entries: Iterable[MyListEntry]) -> None:
         self._watched_fids: set[int] = set()
+        self._watched_eids: set[int] = set()
         self._all_fids: set[int] = set()
         self._views: dict[int, list[datetime]] = defaultdict(list)
         self._fid_eids: dict[int, set[int]] = defaultdict(set)
@@ -126,12 +160,14 @@ class MyListIndex:
                 self._file_states[entry.fid] = _merge_state(self._file_states.get(entry.fid), entry)
                 if entry.eid is not None:
                     self._fid_eids[entry.fid].add(entry.eid)
-            if entry.viewed_at is None:
+            if not entry.is_viewed and entry.viewed_at is None:
                 continue
             if entry.fid:
                 self._watched_fids.add(entry.fid)
             if entry.eid is not None:
-                self._views[entry.eid].append(entry.viewed_at)
+                self._watched_eids.add(entry.eid)
+                if entry.viewed_at is not None:
+                    self._views[entry.eid].append(entry.viewed_at)
 
     def has_fid(self, fid: int | None) -> bool:
         return bool(fid) and fid in self._all_fids
@@ -151,8 +187,11 @@ class MyListIndex:
         return list(self._views.get(eid, []))
 
     def watched_eids(self) -> set[int]:
-        return set(self._views)
+        return set(self._watched_eids)
 
     def max_watch(self, eids: Iterable[int]) -> datetime | None:
+        eids = list(eids)
+        if any(eid in self._watched_eids and not self._views.get(eid) for eid in eids):
+            return None
         dates = [d for eid in eids for d in self._views.get(eid, [])]
         return max(dates) if dates else None

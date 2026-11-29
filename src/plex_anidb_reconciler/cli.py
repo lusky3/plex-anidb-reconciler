@@ -16,7 +16,7 @@ from plex_anidb_reconciler.shoko import ShokoError
 EXIT_OK = 0
 EXIT_CONFIG = 1
 EXIT_RUN_FAILED = 2  # a write failed, the run failed, or bad command line (argparse)
-EXIT_SNAPSHOT_UNAVAILABLE = 3  # mylist.json missing, unreadable or malformed: nothing was planned
+EXIT_SNAPSHOT_UNAVAILABLE = 3  # mylist.json.br missing, unreadable or malformed: nothing was planned
 
 
 def _rules(raw: str) -> frozenset[Rule]:
