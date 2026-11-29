@@ -190,5 +190,8 @@ class MyListIndex:
         return set(self._watched_eids)
 
     def max_watch(self, eids: Iterable[int]) -> datetime | None:
+        eids = list(eids)
+        if any(eid in self._watched_eids and not self._views.get(eid) for eid in eids):
+            return None
         dates = [d for eid in eids for d in self._views.get(eid, [])]
         return max(dates) if dates else None

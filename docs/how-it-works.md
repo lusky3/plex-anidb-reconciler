@@ -138,7 +138,7 @@ columns are `rule, kind, status, rating_key, file_id, fid, eids, when, reason, d
 anidb_state, anidb_viewdate`.
 
 `when` is UTC. `aid` and `release_group` come from Shoko, with `aid` falling back to the snapshot. `anidb_state` is
-the MyList `State` of the fid (1 HDD, 2 disk, 3 deleted, 4 remote) and `anidb_viewdate` its view date in UTC; both
+the MyList `State` of the fid (`Unknown`, `HDD`, `Disk`, `Deleted`, `Remote`) and `anidb_viewdate` its view date in UTC; both
 stay empty when the fid isn't in the snapshot. A row's status is one of `dry_run`, `applied`, `failed`, `skipped`,
 `skipped_ledger`, `capped` or `reported`.
 

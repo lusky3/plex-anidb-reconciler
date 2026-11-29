@@ -203,13 +203,24 @@ def test_is_viewed_without_viewed_at_marks_watched(tmp_path):
             [
                 good(FileID=10, EpisodeID=20, IsViewed=True, ViewedAt=None),
                 good(FileID=11, EpisodeID=21, IsViewed=True, ViewedAt=""),
+                good(FileID=12, EpisodeID=22, IsViewed=True, ViewedAt="2023-03-01T21:00:00Z"),
             ],
         )
     )
     index = MyListIndex(entries)
-    assert index.fid_watched(10) and index.fid_watched(11)
-    assert index.watched_eids() == {20, 21}
+    assert index.fid_watched(10) and index.fid_watched(11) and index.fid_watched(12)
+    assert index.watched_eids() == {20, 21, 22}
     assert index.max_watch([20, 21]) is None
+    assert index.max_watch([20, 22]) is None  # mixed dated + undated: latest date is unknown
+
+
+def test_missing_is_viewed_falls_back_to_viewed_at(tmp_path):
+    e_unwatched = good(FileID=10, ViewedAt=None)
+    e_watched = good(FileID=11, ViewedAt="2023-03-01T21:00:00Z")
+    del e_unwatched["IsViewed"]
+    del e_watched["IsViewed"]
+    unwatched, watched = load_mylist(write_entries(tmp_path, [e_unwatched, e_watched]))
+    assert unwatched.is_viewed is False and watched.is_viewed is True
 
 
 @pytest.mark.parametrize(

@@ -45,6 +45,8 @@ class WatchState:
 
     def max_watch(self, eids: Iterable[int]) -> datetime | None:
         eids = list(eids)
+        if any(e in self._snapshot.watched_eids() and not self._snapshot.episode_watched_at(e) for e in eids):
+            return None
         dates = [d for e in eids for d in self._views.get(e, [])]
         latest_in_snapshot = self._snapshot.max_watch(eids)
         if latest_in_snapshot is not None:
