@@ -19,7 +19,7 @@ Plex Pass isn't needed. Only Plex's own webhooks require it, and this tool doesn
 supported way to trigger a run after a watch.
 
 **Shoko with AniDB MyList.** Your AniDB account login has to be set up in Shoko (Settings → AniDB → Login Options),
-and Shoko's MyList sync has to have run at least once. That sync writes `MyList/mylist.json` under Shoko's data
+and Shoko's MyList sync has to have run at least once. That sync writes `MyList/mylist.json.br` under Shoko's data
 directory, and this tool reads it as its MyList snapshot. The tool was built and tested against Shoko Server 5.3.3.
 Other versions may behave differently; the handling of the UserStats 404 described in
 [how it works](how-it-works.md#execution) matches 5.3.3's exact reply.
@@ -59,7 +59,7 @@ The MyList directory gets mounted at `/mylist:ro`, and uid 10001 has to be able 
 or not your host has a user with that uid:
 
 ```sh
-docker run --rm --user 10001:10001 -v <shoko-data>/MyList:/m:ro busybox ls -l /m/mylist.json
+docker run --rm --user 10001:10001 -v <shoko-data>/MyList:/m:ro busybox ls -l /m/mylist.json.br
 ```
 
 Put the container on the Docker network that Plex, Shoko and Tautulli share.
@@ -94,7 +94,7 @@ edit that file so it doesn't write over your change.
 | `AniDb.MyList_StorageState` | Storage State | your choice, e.g. `1` (HDD) or `4` (Remote) | The state Shoko gives MyList entries. Watched dates don't depend on it. |
 | `AniDb.MyList_DeleteType` | Delete Action | `1` (Delete File (Local)) | Removing a file in Shoko leaves its AniDB entry and view date in place. |
 | `Import.UseExistingFileWatchedStatus` | Set file as watched if episode is watched | `false` | Otherwise a newly imported release inherits the episode's watched state and AniDB gets a date for a file nobody played. |
-| `AniDb.MyList_UpdateFrequency` | not in the 5.3.3 Web UI: use `settings-server.json` | `1` (Never) until the backfill is done | Turned on in step 9. The scheduled sync is what keeps `mylist.json` fresh. |
+| `AniDb.MyList_UpdateFrequency` | not in the 5.3.3 Web UI: use `settings-server.json` | `1` (Never) until the backfill is done | Turned on in step 9. The scheduled sync is what keeps `mylist.json.br` fresh. |
 
 ## 4. One MyList sync
 
@@ -205,7 +205,7 @@ Do this after the canary and before the backfill. Stop at the first item that do
   Mark exactly that item with `apply --rules R1 --rating-key <ratingKey> --limit 1`, confirm the summary shows one
   R1 `applied`, and check the count again. If it went up, stop; you'd have to exclude those rows before R2/R2b may
   run.
-- [ ] **Multi-episode files in `mylist.json`.** For a file spanning several episodes, `mylist.json` has one entry
+- [ ] **Multi-episode files in `mylist.json.br`.** For a file spanning several episodes, `mylist.json.br` has one entry
   per (`FileID`, `EpisodeID`). With only one entry, such files report `eid_mismatch` and never reconcile (nothing
   gets written for them): stop.
 
@@ -223,7 +223,7 @@ successful run clears it. A failed write gets retried every run, so a single fil
 `/healthz` at 503 on its own: look for the `failed` rows, and their `detail`, in the latest report under
 `<state-dir>/reports/`.
 
-A snapshot that stays `stale` means Shoko's MyList sync isn't refreshing `mylist.json`, and R2/R2b wait until it
+A snapshot that stays `stale` means Shoko's MyList sync isn't refreshing `mylist.json.br`, and R2/R2b wait until it
 does. `unavailable` means the file is missing, unreadable or malformed; the log line names the path and the problem.
 
 The image's Docker `HEALTHCHECK` runs `pxar healthcheck` against `LISTEN`, which only means something for `serve`.

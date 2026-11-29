@@ -16,7 +16,7 @@ T0 = datetime(2025, 1, 1, tzinfo=UTC)  # default Shoko import time (before every
 
 
 def entry(fid, eid, when):
-    return MyListEntry(fid=fid, eid=eid, aid=1, viewed_at=when, state=1)
+    return MyListEntry(fid=fid, eid=eid, aid=1, viewed_at=when, state="HDD", is_viewed=when is not None)
 
 
 def shoko(file_id, fid, eids, path, manual=False, created=T0):

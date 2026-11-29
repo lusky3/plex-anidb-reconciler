@@ -65,22 +65,31 @@ def plex_item(rk, i, views, last=None):
 
 
 def snap(fid, eid, viewed):
-    return {"FileID": fid, "EpisodeID": eid, "AnimeID": 1, "State": 1, "ViewedAt": viewed}
+    return {
+        "FileID": fid,
+        "EpisodeID": eid,
+        "AnimeID": 1,
+        "State": "HDD",
+        "IsViewed": viewed is not None,
+        "ViewedAt": viewed,
+    }
 
 
 @pytest.fixture
 def env(tmp_path):
-    mylist = tmp_path / "mylist.json"
+    import brotli
+
+    mylist = tmp_path / "mylist.json.br"
     # eids 50, 51 watched elsewhere (R1 for plex rk a, b); fid 3 in snapshot unwatched (R2 for rk c)
-    mylist.write_text(
-        json.dumps(
-            [
-                snap(999, 50, "2023-03-01T21:00:00-05:00"),
-                snap(998, 51, "2023-03-01T21:00:00-05:00"),
-                snap(3, 52, None),
-            ]
-        )
-    )
+    payload = {
+        "LastFetchedAt": NOW.isoformat(),
+        "Entries": [
+            snap(999, 50, "2023-03-01T21:00:00-05:00"),
+            snap(998, 51, "2023-03-01T21:00:00-05:00"),
+            snap(3, 52, None),
+        ],
+    }
+    mylist.write_bytes(brotli.compress(json.dumps(payload).encode("utf-8")))
     set_mtime(mylist, NOW)
     return {
         "SHOKO_URL": SHOKO,
@@ -267,7 +276,7 @@ def test_report_csv_columns(env):
     r2 = next(r for r in rows if r["rule"] == "R2")
     assert (r2["file_id"], r2["fid"], r2["eids"], r2["status"]) == ("3", "3", "52", "dry_run")
     assert r2["when"] == "2023-05-01T20:00:00+00:00"
-    assert (r2["aid"], r2["release_group"], r2["anidb_state"], r2["anidb_viewdate"]) == ("703", "G3", "1", "")
+    assert (r2["aid"], r2["release_group"], r2["anidb_state"], r2["anidb_viewdate"]) == ("703", "G3", "HDD", "")
     r1 = next(r for r in rows if r["rule"] == "R1")
     assert (r1["aid"], r1["release_group"], r1["anidb_state"], r1["anidb_viewdate"]) == ("", "", "", "")
 
@@ -279,7 +288,7 @@ def test_report_shows_anidb_state_and_viewdate_of_the_actions_fid(env):
     mock_world([shoko_file(3, 3, 52)], [plex_item("c", 3, 1, 1682971200)])
     rows = _csv_dicts(go(env, apply=False).report_path)
     assert [(r["reason"], r["aid"], r["release_group"], r["anidb_state"], r["anidb_viewdate"]) for r in rows] == [
-        ("eid_mismatch", "703", "G3", "1", "2023-03-02T02:00:00+00:00")
+        ("eid_mismatch", "703", "G3", "HDD", "2023-03-02T02:00:00+00:00")
     ]
 
 
@@ -305,8 +314,10 @@ def test_config_error_exit_1(monkeypatch, capsys):
 
 
 def write_mylist(env_, rows):
-    with open(env_["MYLIST_PATH"], "w") as fh:
-        json.dump(rows, fh)
+    import brotli
+
+    payload = {"LastFetchedAt": NOW.isoformat(), "Entries": rows}
+    Path(env_["MYLIST_PATH"]).write_bytes(brotli.compress(json.dumps(payload).encode("utf-8")))
     set_mtime(env_["MYLIST_PATH"], NOW)
 
 
@@ -881,7 +892,7 @@ def test_ledger_records_before_and_after(env):
             "R2",
             "applied",
             {
-                "anidb_state": 1,
+                "anidb_state": "HDD",
                 "anidb_viewdate": None,
                 "plex_view_count": 1,
                 "shoko_last_watched_at": None,
@@ -1037,9 +1048,14 @@ def test_snapshot_unavailable_names_path_and_problem_not_content(env, capsys, ca
     if breakage == "missing":
         path.unlink()
     elif breakage == "not_json":
-        path.write_text("CONTENTCANARY {", encoding="utf-8")
+        import brotli
+
+        path.write_bytes(brotli.compress(b"CONTENTCANARY {"))
     elif breakage == "bad_entry":
-        path.write_text(json.dumps([snap(1, 50, "CONTENTCANARY")]), encoding="utf-8")
+        import brotli
+
+        payload = {"LastFetchedAt": None, "Entries": [snap(1, 50, "CONTENTCANARY")]}
+        path.write_bytes(brotli.compress(json.dumps(payload).encode("utf-8")))
     else:
         path.unlink()
         path.mkdir()

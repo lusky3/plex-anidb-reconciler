@@ -108,11 +108,14 @@ class World:
 
 @pytest.fixture
 def ctx(tmp_path):
+    import brotli
+
     world = World()
-    mylist = tmp_path / "mylist.json"
+    mylist = tmp_path / "mylist.json.br"
 
     def write_mylist(entries, age=timedelta(0)):
-        mylist.write_text(json.dumps(entries))
+        payload = {"LastFetchedAt": NOW.isoformat(), "Entries": entries}
+        mylist.write_bytes(brotli.compress(json.dumps(payload).encode("utf-8")))
         t = (NOW - age).timestamp()
         os.utime(mylist, (t, t))
 
@@ -143,7 +146,14 @@ def ctx(tmp_path):
 
 
 def ml(fid, eid, viewed=None):
-    return {"FileID": fid, "EpisodeID": eid, "AnimeID": 700, "State": 1, "ViewedAt": viewed}
+    return {
+        "FileID": fid,
+        "EpisodeID": eid,
+        "AnimeID": 700,
+        "State": "HDD",
+        "IsViewed": viewed is not None,
+        "ViewedAt": viewed,
+    }
 
 
 def reasons(rows):

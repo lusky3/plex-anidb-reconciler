@@ -142,7 +142,7 @@ class Settings:
             plex_token=required["PLEX_TOKEN"],
             shoko_tz=tz,
             plex_sections=_parse_sections(required["PLEX_SECTIONS"]),
-            mylist_path=opt("MYLIST_PATH", "/mylist/mylist.json"),
+            mylist_path=opt("MYLIST_PATH", "/mylist/mylist.json.br"),
             data_dir=opt("DATA_DIR", "/data"),
             path_map=_parse_path_map(env.get("PATH_MAP", "")),
             r2b_policy=policy,

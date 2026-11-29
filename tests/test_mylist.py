@@ -2,11 +2,12 @@ import os
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
+import brotli
 import pytest
 
 from plex_anidb_reconciler.mylist import MyListIndex, SnapshotError, load_mylist
 
-FIXTURE = Path(__file__).parent / "fixtures" / "mylist_sample.json"
+FIXTURE = Path(__file__).parent / "fixtures" / "mylist_sample.json.br"
 EST = timezone(timedelta(hours=-5))
 
 
@@ -16,8 +17,8 @@ def test_parses_offsets_to_aware_datetimes():
     first = entries[0]
     assert first.viewed_at == datetime(2023, 3, 1, 21, 0, tzinfo=EST)
     assert first.viewed_at.utcoffset() == timedelta(hours=-5)
-    assert (first.fid, first.eid, first.aid, first.state) == (999, 50, 10, 3)
-    assert entries[1].viewed_at is None
+    assert (first.fid, first.eid, first.aid, first.state, first.is_viewed) == (999, 50, 10, "Deleted", True)
+    assert entries[1].viewed_at is None and entries[1].is_viewed is False
     assert entries[2].fid is None  # FileID 0 -> None
 
 
@@ -50,29 +51,48 @@ def test_max_watch():
 
 
 def test_invalid_json_raises_snapshot_error(tmp_path):
-    p = tmp_path / "mylist.json"
-    p.write_text(FIXTURE.read_text()[:100])
+    p = tmp_path / "mylist.json.br"
+    p.write_bytes(brotli.compress(b"{not valid json"))
     with pytest.raises(SnapshotError) as exc:
         load_mylist(p)
     assert str(p) in str(exc.value)
 
 
+def test_corrupt_brotli_raises_snapshot_error(tmp_path):
+    p = tmp_path / "mylist.json.br"
+    p.write_bytes(b"not-valid-brotli-stream")
+    with pytest.raises(SnapshotError, match="cannot decompress"):
+        load_mylist(p)
+
+
 def test_missing_file_raises_snapshot_error(tmp_path):
-    with pytest.raises(SnapshotError, match="nope.json"):
-        load_mylist(tmp_path / "nope.json")
+    with pytest.raises(SnapshotError, match="nope.json.br"):
+        load_mylist(tmp_path / "nope.json.br")
 
 
-def test_non_list_raises_snapshot_error(tmp_path):
+@pytest.mark.parametrize("payload", ["[]", '{"a": 1}', '{"Entries": "not-a-list"}'])
+def test_invalid_top_level_raises_snapshot_error(tmp_path, payload):
     p = tmp_path / "m.json"
-    p.write_text('{"a": 1}')
-    with pytest.raises(SnapshotError):
+    p.write_text(payload)
+    with pytest.raises(SnapshotError, match="Entries"):
         load_mylist(p)
 
 
 def test_naive_timestamp_raises_snapshot_error(tmp_path):
-    p = tmp_path / "m.json"
-    p.write_text('[{"AnimeID": 1, "EpisodeID": 2, "FileID": 3, "ViewedAt": "2023-03-01T21:00:00", "State": 3}]')
-    with pytest.raises(SnapshotError, match="m.json"):
+    p = write_entries(
+        tmp_path,
+        [
+            {
+                "AnimeID": 1,
+                "EpisodeID": 2,
+                "FileID": 3,
+                "IsViewed": True,
+                "ViewedAt": "2023-03-01T21:00:00",
+                "State": "Deleted",
+            }
+        ],
+    )
+    with pytest.raises(SnapshotError, match="m.json.br"):
         load_mylist(p)
 
 
@@ -98,8 +118,8 @@ def test_has_fid_counts_unwatched_entries():
 
     ml = MyListIndex(
         [
-            MyListEntry(fid=5, eid=1, aid=1, viewed_at=None, state=1),
-            MyListEntry(fid=6, eid=2, aid=1, viewed_at=datetime(2023, 1, 1, tzinfo=UTC), state=1),
+            MyListEntry(fid=5, eid=1, aid=1, viewed_at=None, state="HDD"),
+            MyListEntry(fid=6, eid=2, aid=1, viewed_at=datetime(2023, 1, 1, tzinfo=UTC), state="HDD", is_viewed=True),
         ]
     )
     assert ml.has_fid(5) and ml.has_fid(6)
@@ -112,10 +132,10 @@ def test_eids_for_fid_collects_non_null_eids():
 
     ml = MyListIndex(
         [
-            MyListEntry(fid=5, eid=1, aid=1, viewed_at=None, state=1),
-            MyListEntry(fid=5, eid=2, aid=1, viewed_at=None, state=1),
-            MyListEntry(fid=5, eid=None, aid=1, viewed_at=None, state=1),
-            MyListEntry(fid=6, eid=None, aid=1, viewed_at=None, state=1),
+            MyListEntry(fid=5, eid=1, aid=1, viewed_at=None, state="HDD"),
+            MyListEntry(fid=5, eid=2, aid=1, viewed_at=None, state="HDD"),
+            MyListEntry(fid=5, eid=None, aid=1, viewed_at=None, state="HDD"),
+            MyListEntry(fid=6, eid=None, aid=1, viewed_at=None, state="HDD"),
         ]
     )
     assert ml.eids_for_fid(5) == frozenset({1, 2})
@@ -160,19 +180,36 @@ def test_snapshot_is_fresh_rejects_far_future_but_allows_small_skew():
 def write_entries(tmp_path, entries):
     import json
 
-    p = tmp_path / "m.json"
-    p.write_text(json.dumps(entries))
+    p = tmp_path / "m.json.br"
+    payload = {"LastFetchedAt": "2024-01-01T00:00:00Z", "Entries": entries}
+    p.write_bytes(brotli.compress(json.dumps(payload).encode("utf-8")))
     return p
 
 
 def good(**over):
-    return {"AnimeID": 1, "EpisodeID": 2, "FileID": 3, "ViewedAt": None, "State": 1, **over}
+    return {"AnimeID": 1, "EpisodeID": 2, "FileID": 3, "IsViewed": False, "ViewedAt": None, "State": "HDD", **over}
 
 
 def test_numeric_strings_are_coerced_to_int(tmp_path):
-    (e,) = load_mylist(write_entries(tmp_path, [good(AnimeID="1", EpisodeID="2", FileID="3", State="3")]))
-    assert (e.aid, e.eid, e.fid, e.state) == (1, 2, 3, 3)
+    (e,) = load_mylist(write_entries(tmp_path, [good(AnimeID="1", EpisodeID="2", FileID="3", State="Deleted")]))
+    assert (e.aid, e.eid, e.fid, e.state) == (1, 2, 3, "Deleted")
     assert MyListIndex([e]).fid_watched(3) is False and MyListIndex([e]).has_fid(3)
+
+
+def test_is_viewed_without_viewed_at_marks_watched(tmp_path):
+    entries = load_mylist(
+        write_entries(
+            tmp_path,
+            [
+                good(FileID=10, EpisodeID=20, IsViewed=True, ViewedAt=None),
+                good(FileID=11, EpisodeID=21, IsViewed=True, ViewedAt=""),
+            ],
+        )
+    )
+    index = MyListIndex(entries)
+    assert index.fid_watched(10) and index.fid_watched(11)
+    assert index.watched_eids() == {20, 21}
+    assert index.max_watch([20, 21]) is None
 
 
 @pytest.mark.parametrize(
@@ -186,7 +223,8 @@ def test_numeric_strings_are_coerced_to_int(tmp_path):
         good(FileID=True),
         good(ViewedAt="yesterday"),
         good(ViewedAt=12345),
-        good(State="x"),
+        good(State=1),
+        good(IsViewed="yes"),
     ],
     ids=[
         "string",
@@ -197,26 +235,27 @@ def test_numeric_strings_are_coerced_to_int(tmp_path):
         "fid_bool",
         "viewed_text",
         "viewed_int",
-        "state_str",
+        "state_int",
+        "is_viewed_str",
     ],
 )
 def test_malformed_entry_rejects_snapshot_with_count(tmp_path, bad):
     p = write_entries(tmp_path, [good(), bad, good(FileID=4)])
     with pytest.raises(SnapshotError) as exc:
         load_mylist(p)
-    assert "m.json" in str(exc.value)
+    assert "m.json.br" in str(exc.value)
     assert "1 malformed" in str(exc.value)
 
 
 @pytest.mark.parametrize("drop", [True, False])
-def test_null_or_missing_state_defaults_to_zero(tmp_path, drop):
+def test_null_or_missing_state_defaults_to_unknown(tmp_path, drop):
     entry = good()
     if drop:
         del entry["State"]
     else:
         entry["State"] = None
     (e,) = load_mylist(write_entries(tmp_path, [entry]))
-    assert e.state == 0 and e.fid == 3 and e.eid == 2
+    assert e.state == "Unknown" and e.fid == 3 and e.eid == 2
 
 
 def test_file_state_reports_state_latest_viewdate_and_aid():
@@ -226,12 +265,12 @@ def test_file_state_reports_state_latest_viewdate_and_aid():
     t2 = datetime(2024, 2, 1, tzinfo=UTC)
     index = MyListIndex(
         [
-            MyListEntry(fid=7, eid=1, aid=42, viewed_at=t1, state=4),
-            MyListEntry(fid=7, eid=2, aid=42, viewed_at=t2, state=4),
-            MyListEntry(fid=8, eid=3, aid=43, viewed_at=None, state=1),
+            MyListEntry(fid=7, eid=1, aid=42, viewed_at=t1, state="Remote", is_viewed=True),
+            MyListEntry(fid=7, eid=2, aid=42, viewed_at=t2, state="Remote", is_viewed=True),
+            MyListEntry(fid=8, eid=3, aid=43, viewed_at=None, state="HDD"),
         ]
     )
-    assert index.file_state(7) == (4, t2, 42)
-    assert index.file_state(8) == (1, None, 43)
+    assert index.file_state(7) == ("Remote", t2, 42)
+    assert index.file_state(8) == ("HDD", None, 43)
     assert index.file_state(9) is None
     assert index.file_state(None) is None

@@ -12,13 +12,14 @@ class MyListEntry:
     eid: int | None
     aid: int | None
     viewed_at: datetime | None
-    state: int
+    state: str
+    is_viewed: bool = False
 
 
 class MyListFileState(NamedTuple):
     """What the MyList snapshot says about one AniDB file (report columns only, never decisions)."""
 
-    state: int
+    state: str
     viewed_at: datetime | None  # latest ViewedAt over the file's entries
     aid: int | None
 
