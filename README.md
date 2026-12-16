@@ -1,3 +1,11 @@
+# Archived
+
+This is now a Shoko Plugin at [lusky3/plex-shoko-reconciler](https://github.com/lusky3/plex-shoko-reconciler)
+
+This repo will not receive any further updates. Original README continued below.
+
+---
+
 <p align="center">
   <img src="docs/img/pxar.jpg" alt="PXAR, the Plex-to-AniDB Reconciler: project banner" width="720">
 </p>
